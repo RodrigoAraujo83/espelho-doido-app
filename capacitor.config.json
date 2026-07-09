@@ -1,0 +1,9 @@
+{
+  "appId": "com.espelhodoido.app",
+  "appName": "Espelho Doido",
+  "webDir": "www",
+  "bundledWebRuntime": false,
+  "android": {
+    "allowMixedContent": true
+  }
+}

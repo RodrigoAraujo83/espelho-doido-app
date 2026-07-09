@@ -1,0 +1,516 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>Espelho Doido — Câmera com Filtros Malucos</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg: #14101c;
+    --surface: #1f1830;
+    --surface-2: #29203f;
+    --pink: #ff3f81;
+    --yellow: #ffd23f;
+    --teal: #00e6c3;
+    --ink: #f7f3ff;
+    --muted: #a89bc4;
+  }
+  *{ box-sizing:border-box; -webkit-tap-highlight-color: transparent; }
+  html,body{
+    margin:0; padding:0; height:100%; overflow:hidden;
+    background:var(--bg); color:var(--ink);
+    font-family:'Inter',system-ui,sans-serif;
+    overscroll-behavior:none;
+  }
+  .stage{
+    position:fixed; inset:0;
+    display:flex; align-items:center; justify-content:center;
+    background:
+      radial-gradient(120% 90% at 50% -10%, #241a3a 0%, var(--bg) 55%);
+  }
+  canvas#out{
+    max-height:100%; max-width:100%;
+    height:100%; width:auto;
+    object-fit:cover;
+    background:#000;
+    border-radius:0;
+    display:block;
+  }
+
+  /* Top bar */
+  .topbar{
+    position:fixed; top:0; left:0; right:0;
+    display:flex; align-items:center; justify-content:space-between;
+    padding: max(14px, env(safe-area-inset-top)) 16px 14px;
+    z-index:20;
+    background:linear-gradient(180deg, rgba(20,16,28,0.85) 0%, rgba(20,16,28,0) 100%);
+    pointer-events:none;
+  }
+  .brand{
+    font-family:'Baloo 2', cursive;
+    font-weight:800;
+    font-size:20px;
+    letter-spacing:0.3px;
+    color:var(--ink);
+    text-shadow: 2px 2px 0 var(--pink);
+    pointer-events:auto;
+  }
+  .brand span{ color: var(--yellow); text-shadow: 2px 2px 0 var(--teal); }
+  .icon-btn{
+    pointer-events:auto;
+    width:42px; height:42px;
+    border-radius:50%;
+    border:2px solid rgba(247,243,255,0.25);
+    background:rgba(31,24,48,0.7);
+    backdrop-filter: blur(6px);
+    color:var(--ink);
+    font-size:18px;
+    display:flex; align-items:center; justify-content:center;
+    cursor:pointer;
+    transition: transform .15s ease, border-color .15s ease;
+  }
+  .icon-btn:active{ transform:scale(0.88) rotate(-8deg); border-color:var(--teal); }
+
+  /* Start overlay */
+  .start-overlay{
+    position:fixed; inset:0; z-index:50;
+    display:flex; flex-direction:column; align-items:center; justify-content:center;
+    gap:22px;
+    background:
+      radial-gradient(140% 100% at 50% 0%, #2a1e44 0%, var(--bg) 60%);
+    padding:32px;
+    text-align:center;
+  }
+  .start-overlay h1{
+    font-family:'Baloo 2', cursive;
+    font-size:clamp(28px,7vw,40px);
+    margin:0;
+    text-shadow: 3px 3px 0 var(--pink), 6px 6px 0 var(--teal);
+    line-height:1.15;
+  }
+  .start-overlay p{
+    color:var(--muted); max-width:320px; margin:0; font-size:14.5px; line-height:1.5;
+  }
+  .mirror-icon{ font-size:64px; filter: drop-shadow(0 6px 0 rgba(0,0,0,0.3)); animation: wobble 2.4s ease-in-out infinite; }
+  @keyframes wobble{
+    0%,100%{ transform: rotate(-6deg) scale(1); }
+    50%{ transform: rotate(6deg) scale(1.06); }
+  }
+  .cta{
+    font-family:'Baloo 2', cursive;
+    font-weight:700;
+    font-size:18px;
+    color:var(--bg);
+    background: var(--yellow);
+    border:none;
+    padding:14px 30px;
+    border-radius:999px;
+    box-shadow: 0 6px 0 #b8890a, 0 6px 14px rgba(0,0,0,0.35);
+    cursor:pointer;
+    transition: transform .1s ease, box-shadow .1s ease;
+  }
+  .cta:active{ transform:translateY(4px); box-shadow: 0 2px 0 #b8890a, 0 2px 8px rgba(0,0,0,0.3); }
+  .error-box{
+    display:none;
+    background:rgba(255,63,129,0.12);
+    border:1px solid var(--pink);
+    border-radius:14px;
+    padding:14px 18px;
+    color:var(--ink);
+    font-size:13.5px;
+    max-width:320px;
+    line-height:1.5;
+  }
+
+  /* Bottom control zone */
+  .bottom{
+    position:fixed; left:0; right:0; bottom:0; z-index:20;
+    padding: 10px 0 max(14px, env(safe-area-inset-bottom));
+    background:linear-gradient(0deg, rgba(20,16,28,0.92) 20%, rgba(20,16,28,0) 100%);
+    display:flex; flex-direction:column; gap:8px;
+  }
+  .strip-label{
+    font-size:11px; font-weight:700; letter-spacing:1.4px; text-transform:uppercase;
+    color:var(--muted); padding:0 18px;
+  }
+  .strip{
+    display:flex; gap:10px; overflow-x:auto; padding:2px 16px 6px;
+    scrollbar-width:none;
+  }
+  .strip::-webkit-scrollbar{ display:none; }
+  .filter-chip{
+    flex:0 0 auto;
+    display:flex; flex-direction:column; align-items:center; gap:5px;
+    cursor:pointer;
+    padding-top:2px;
+  }
+  .chip-circle{
+    width:52px; height:52px; border-radius:50%;
+    display:flex; align-items:center; justify-content:center;
+    font-size:22px;
+    background: var(--surface);
+    border:2.5px solid var(--surface-2);
+    transition: transform .15s ease, border-color .15s ease, background .15s ease;
+  }
+  .filter-chip.active .chip-circle{
+    border-color: var(--teal);
+    background: var(--surface-2);
+    transform: scale(1.08) rotate(-4deg);
+    box-shadow: 0 0 0 3px rgba(0,230,195,0.18);
+  }
+  .filter-chip:active .chip-circle{ transform: scale(0.92) rotate(6deg); }
+  .chip-label{ font-size:10.5px; color:var(--muted); font-weight:600; max-width:60px; text-align:center; }
+  .filter-chip.active .chip-label{ color:var(--ink); }
+
+  .capture-row{
+    display:flex; align-items:center; justify-content:center; gap:26px;
+    margin-top:6px;
+  }
+  .shutter{
+    width:70px; height:70px; border-radius:50%;
+    background: var(--ink);
+    border:5px solid var(--pink);
+    cursor:pointer;
+    transition: transform .1s ease;
+  }
+  .shutter:active{ transform:scale(0.88); }
+  .side-btn{
+    width:46px; height:46px; border-radius:50%;
+    background:var(--surface);
+    border:2px solid var(--surface-2);
+    color:var(--ink); font-size:19px;
+    display:flex; align-items:center; justify-content:center;
+    cursor:pointer;
+  }
+  .side-btn:active{ transform:scale(0.9); }
+
+  .toast{
+    position:fixed; top:50%; left:50%; transform:translate(-50%,-50%) scale(0.9);
+    background:var(--yellow); color:var(--bg);
+    font-family:'Baloo 2', cursive; font-weight:700; font-size:16px;
+    padding:12px 22px; border-radius:14px;
+    opacity:0; pointer-events:none; z-index:60;
+    transition: opacity .2s ease, transform .2s ease;
+  }
+  .toast.show{ opacity:1; transform:translate(-50%,-50%) scale(1); }
+
+  .flash{
+    position:fixed; inset:0; background:#fff; opacity:0; z-index:55; pointer-events:none;
+  }
+  .flash.on{ animation: flashpop .25s ease; }
+  @keyframes flashpop{ 0%{opacity:0.85;} 100%{opacity:0;} }
+</style>
+</head>
+<body>
+
+<div class="stage">
+  <canvas id="out"></canvas>
+</div>
+
+<div class="topbar">
+  <div class="brand">Espelho <span>Doido</span></div>
+  <button class="icon-btn" id="flipBtn" title="Trocar câmera">🔄</button>
+</div>
+
+<div class="bottom">
+  <div class="strip-label">Distorção</div>
+  <div class="strip" id="shapeStrip"></div>
+  <div class="strip-label">Cor</div>
+  <div class="strip" id="colorStrip"></div>
+  <div class="capture-row">
+    <button class="side-btn" id="resetBtn" title="Voltar ao normal">🙂</button>
+    <div class="shutter" id="shutterBtn" title="Tirar foto"></div>
+    <button class="side-btn" id="downloadHint" title="Foto salva no dispositivo">⬇️</button>
+  </div>
+</div>
+
+<div class="start-overlay" id="startOverlay">
+  <div class="mirror-icon">🪞</div>
+  <h1>Espelho<br>Doido</h1>
+  <p>Aponte a câmera pro seu rosto e escolha um espelho maluco. Tudo roda no seu aparelho — nada é enviado pra internet.</p>
+  <button class="cta" id="startBtn">Ligar câmera</button>
+  <div class="error-box" id="errorBox"></div>
+</div>
+
+<div class="flash" id="flash"></div>
+<div class="toast" id="toast">Foto salva! 📸</div>
+
+<script>
+(function(){
+  const video = document.createElement('video');
+  video.setAttribute('playsinline','');
+  video.muted = true;
+
+  const outCanvas = document.getElementById('out');
+  const outCtx = outCanvas.getContext('2d');
+
+  // offscreen processing canvas (kept small for performance)
+  const procW = 280, procH = 373; // ~3:4 portrait
+  const rawCanvas = document.createElement('canvas');
+  rawCanvas.width = procW; rawCanvas.height = procH;
+  const rawCtx = rawCanvas.getContext('2d', { willReadFrequently:true });
+
+  const procCanvas = document.createElement('canvas');
+  procCanvas.width = procW; procCanvas.height = procH;
+  const procCtx = procCanvas.getContext('2d');
+
+  let stream = null;
+  let facingMode = 'user';
+  let running = false;
+
+  let currentShape = 'normal';
+  let currentColor = 'normal';
+
+  const cx = procW/2, cy = procH/2;
+  const maxR = Math.min(procW, procH) * 0.62;
+
+  // ---- Geometric distortion maps: dest(x,y) -> source(sx,sy) ----
+  const shapeMaps = {
+    normal: (x,y) => [x,y],
+
+    bighead: (x,y) => {
+      const dx = x-cx, dy = y-cy;
+      const r = Math.sqrt(dx*dx+dy*dy);
+      const rn = Math.min(r/maxR, 1);
+      if (rn < 0.0001) return [x,y];
+      const power = 1.9;
+      const scale = Math.pow(rn, power) / rn;
+      return [cx + dx*scale, cy + dy*scale];
+    },
+
+    pinhead: (x,y) => {
+      const dx = x-cx, dy = y-cy;
+      const r = Math.sqrt(dx*dx+dy*dy);
+      const rn = Math.min(r/maxR, 1);
+      if (rn < 0.0001) return [x,y];
+      const power = 0.55;
+      const scale = Math.pow(rn, power) / rn;
+      return [cx + dx*scale, cy + dy*scale];
+    },
+
+    fisheye: (x,y) => {
+      const bigR = Math.min(procW,procH) * 0.72;
+      const dx = x-cx, dy = y-cy;
+      const r = Math.sqrt(dx*dx+dy*dy);
+      const rn = Math.min(r/bigR, 1);
+      if (rn < 0.0001) return [x,y];
+      const power = 2.3;
+      const scale = Math.pow(rn, power) / rn;
+      return [cx + dx*scale, cy + dy*scale];
+    },
+
+    swirl: (x,y) => {
+      const dx = x-cx, dy = y-cy;
+      const r = Math.sqrt(dx*dx+dy*dy);
+      const rn = Math.min(r/maxR, 1);
+      const twist = 2.6 * (1-rn) * (1-rn);
+      const theta = Math.atan2(dy,dx) + twist;
+      return [cx + r*Math.cos(theta), cy + r*Math.sin(theta)];
+    },
+
+    mirror: (x,y) => {
+      if (x > cx) return [cx - (x-cx), y];
+      return [x,y];
+    },
+
+    wave: (x,y) => {
+      const amp = procW*0.045, freq = 0.045;
+      return [x + Math.sin(y*freq)*amp, y + Math.sin(x*freq*0.7)*amp*0.6];
+    },
+
+    giraffe: (x,y) => {
+      if (y > cy) {
+        const t = (y-cy)/(procH-cy);
+        const sy = cy + (t*t)*(procH-cy);
+        return [x, sy];
+      }
+      return [x,y];
+    }
+  };
+
+  const shapeList = [
+    { id:'normal',  icon:'🙂', label:'Normal' },
+    { id:'bighead', icon:'🤪', label:'Cabeça Grande' },
+    { id:'pinhead', icon:'😬', label:'Cabeça Fina' },
+    { id:'fisheye', icon:'🐡', label:'Bola de Peixe' },
+    { id:'swirl',   icon:'🌀', label:'Redemoinho' },
+    { id:'mirror',  icon:'🪞', label:'Simétrico' },
+    { id:'wave',    icon:'🌊', label:'Ondas' },
+    { id:'giraffe', icon:'🦒', label:'Pescoço Longo' }
+  ];
+
+  // ---- Color transforms: (r,g,b) -> [r,g,b] ----
+  const colorMaps = {
+    normal: (r,g,b) => [r,g,b],
+    bw: (r,g,b) => { const v = 0.299*r+0.587*g+0.114*b; return [v,v,v]; },
+    sepia: (r,g,b) => [
+      Math.min(255, 0.393*r+0.769*g+0.189*b),
+      Math.min(255, 0.349*r+0.686*g+0.168*b),
+      Math.min(255, 0.272*r+0.534*g+0.131*b)
+    ],
+    invert: (r,g,b) => [255-r, 255-g, 255-b],
+    neon: (r,g,b) => {
+      const boost = 1.35;
+      let nr = Math.min(255, r*boost);
+      let ng = Math.min(255, g*1.05);
+      let nb = Math.min(255, b*1.4);
+      return [nr, ng, nb];
+    },
+    warm: (r,g,b) => [Math.min(255,r*1.18), Math.min(255,g*1.03), b*0.82],
+    cold: (r,g,b) => [r*0.82, Math.min(255,g*1.03), Math.min(255,b*1.22)]
+  };
+
+  const colorList = [
+    { id:'normal', icon:'🎨', label:'Normal' },
+    { id:'bw',     icon:'⚫', label:'P&B' },
+    { id:'sepia',  icon:'🟤', label:'Sépia' },
+    { id:'invert', icon:'🔄', label:'Negativo' },
+    { id:'neon',   icon:'💜', label:'Neon' },
+    { id:'warm',   icon:'🔥', label:'Quente' },
+    { id:'cold',   icon:'❄️', label:'Frio' }
+  ];
+
+  function buildStrip(container, list, currentGetter, onPick){
+    list.forEach(item => {
+      const el = document.createElement('div');
+      el.className = 'filter-chip' + (item.id === currentGetter() ? ' active' : '');
+      el.dataset.id = item.id;
+      el.innerHTML = `<div class="chip-circle">${item.icon}</div><div class="chip-label">${item.label}</div>`;
+      el.addEventListener('click', () => {
+        onPick(item.id);
+        [...container.children].forEach(c => c.classList.remove('active'));
+        el.classList.add('active');
+      });
+      container.appendChild(el);
+    });
+  }
+
+  buildStrip(document.getElementById('shapeStrip'), shapeList, () => currentShape, (id) => currentShape = id);
+  buildStrip(document.getElementById('colorStrip'), colorList, () => currentColor, (id) => currentColor = id);
+
+  document.getElementById('resetBtn').addEventListener('click', () => {
+    currentShape = 'normal'; currentColor = 'normal';
+    document.querySelectorAll('#shapeStrip .filter-chip').forEach(c => c.classList.toggle('active', c.dataset.id==='normal'));
+    document.querySelectorAll('#colorStrip .filter-chip').forEach(c => c.classList.toggle('active', c.dataset.id==='normal'));
+  });
+
+  // ---- Render loop ----
+  function clampCoord(v, max){ return v < 0 ? 0 : (v > max-1 ? max-1 : v); }
+
+  function renderFrame(){
+    if (!running) { requestAnimationFrame(renderFrame); return; }
+
+    // crop video frame into rawCanvas with "cover" behavior
+    const vw = video.videoWidth, vh = video.videoHeight;
+    if (vw && vh){
+      const targetAspect = procW/procH;
+      const srcAspect = vw/vh;
+      let sx,sy,sw,sh;
+      if (srcAspect > targetAspect){
+        sh = vh; sw = vh*targetAspect; sx = (vw-sw)/2; sy = 0;
+      } else {
+        sw = vw; sh = vw/targetAspect; sx = 0; sy=(vh-sh)/2;
+      }
+      rawCtx.save();
+      if (facingMode === 'user'){
+        rawCtx.translate(procW,0); rawCtx.scale(-1,1);
+      }
+      rawCtx.drawImage(video, sx,sy,sw,sh, 0,0,procW,procH);
+      rawCtx.restore();
+
+      const srcData = rawCtx.getImageData(0,0,procW,procH);
+      const dstData = procCtx.createImageData(procW,procH);
+      const sArr = srcData.data, dArr = dstData.data;
+      const shapeFn = shapeMaps[currentShape] || shapeMaps.normal;
+      const colorFn = colorMaps[currentColor] || colorMaps.normal;
+
+      for (let y=0; y<procH; y++){
+        for (let x=0; x<procW; x++){
+          let [fx, fy] = shapeFn(x,y);
+          fx = clampCoord(Math.round(fx), procW);
+          fy = clampCoord(Math.round(fy), procH);
+          const si = (fy*procW+fx)*4;
+          const di = (y*procW+x)*4;
+          const [r,g,b] = colorFn(sArr[si], sArr[si+1], sArr[si+2]);
+          dArr[di]=r; dArr[di+1]=g; dArr[di+2]=b; dArr[di+3]=255;
+        }
+      }
+      procCtx.putImageData(dstData,0,0);
+
+      // fit output canvas to viewport (cover, portrait)
+      const vwPix = window.innerWidth, vhPix = window.innerHeight;
+      outCanvas.width = vwPix; outCanvas.height = vhPix;
+      outCtx.imageSmoothingEnabled = true;
+      const outAspect = vwPix/vhPix;
+      const pAspect = procW/procH;
+      let dw,dh,dx0,dy0;
+      if (outAspect > pAspect){
+        dw = vwPix; dh = vwPix/pAspect; dx0=0; dy0=(vhPix-dh)/2;
+      } else {
+        dh = vhPix; dw = vhPix*pAspect; dy0=0; dx0=(vwPix-dw)/2;
+      }
+      outCtx.fillStyle = '#000';
+      outCtx.fillRect(0,0,vwPix,vhPix);
+      outCtx.drawImage(procCanvas, 0,0,procW,procH, dx0,dy0,dw,dh);
+    }
+    requestAnimationFrame(renderFrame);
+  }
+  requestAnimationFrame(renderFrame);
+
+  // ---- Camera setup ----
+  async function startCamera(){
+    try{
+      if (stream){ stream.getTracks().forEach(t=>t.stop()); }
+      stream = await navigator.mediaDevices.getUserMedia({
+        audio:false,
+        video:{ facingMode: facingMode, width:{ideal:640}, height:{ideal:854} }
+      });
+      video.srcObject = stream;
+      await video.play();
+      running = true;
+      document.getElementById('startOverlay').style.display='none';
+    } catch(err){
+      const box = document.getElementById('errorBox');
+      box.style.display='block';
+      box.textContent = 'Não consegui acessar a câmera (' + err.message + '). Verifique se deu permissão de câmera pro navegador e se a página está em HTTPS.';
+    }
+  }
+
+  document.getElementById('startBtn').addEventListener('click', startCamera);
+
+  document.getElementById('flipBtn').addEventListener('click', () => {
+    facingMode = facingMode === 'user' ? 'environment' : 'user';
+    startCamera();
+  });
+
+  // ---- Capture photo ----
+  function flash(){
+    const f = document.getElementById('flash');
+    f.classList.remove('on'); void f.offsetWidth; f.classList.add('on');
+  }
+  function showToast(){
+    const t = document.getElementById('toast');
+    t.classList.add('show');
+    setTimeout(()=>t.classList.remove('show'), 1400);
+  }
+
+  document.getElementById('shutterBtn').addEventListener('click', () => {
+    if (!running) return;
+    flash();
+    const link = document.createElement('a');
+    link.download = 'espelho-doido-' + Date.now() + '.png';
+    link.href = outCanvas.toDataURL('image/png');
+    link.click();
+    showToast();
+  });
+
+  document.getElementById('downloadHint').addEventListener('click', showToast);
+
+  window.addEventListener('resize', () => {});
+})();
+</script>
+</body>
+</html>
